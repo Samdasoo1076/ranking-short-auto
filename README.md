@@ -41,7 +41,8 @@
 | 🌐 웹 UI | 주제/지침 입력, 대본 미리보기, 진행률, 영상 미리보기·다운로드, 밈 업로드/삭제 |
 | ⌨️ CLI | cron/무인 자동화용. `python -m app.cli --topic "..."` |
 | 📤 유튜브 업로드(선택) | YouTube Data API v3 OAuth 헬퍼. 기본 업로드는 `private` |
-| 🧪 테스트 | 55개 테스트(카탈로그/대본/JSON 검증/TTS/서버/실제 MP4 렌더 검증) |
+| 💬 디스코드 봇 | 채팅(`!쇼츠`)·멘션·DM 으로 주문 → 완성 MP4 첨부 (10MB 초과 시 자동 재압축) |
+| 🧪 테스트 | 109개 테스트(카탈로그/대본/JSON 검증/TTS/서버/디스코드 봇/실제 MP4 렌더 검증) |
 
 ---
 
@@ -127,7 +128,9 @@ ranking-short-auto/
 │   ├── planner.py         # LLM 호출/JSON 검증/데모 대본 → Timeline
 │   ├── tts.py             # edge-tts 문장별 합성, 정확한 길이 측정, 무음 폴백
 │   ├── renderer.py        # Pillow 레이어 + ffmpeg 파이프라인 (영상/오디오)
-│   ├── server.py          # FastAPI 웹 UI + REST API + 작업 큐
+│   ├── server.py          # FastAPI 웹 UI + REST API + 작업 큐 + 봇 lifespan
+│   ├── discord_bot.py     # 디스코드 봇(명령 파싱·권한·렌더·10MB 재압축)
+│   ├── runtime.py         # 프로세스 공용 렌더 락(웹 UI ↔ 봇 직렬화)
 │   ├── index.html         # 웹 UI (외부 CDN 없이 단일 파일)
 │   ├── cli.py             # CLI 진입점
 │   └── youtube_uploader.py# (선택) 유튜브 업로드
@@ -136,7 +139,7 @@ ranking-short-auto/
 ├── bgm/                   # 배경음 루프(loop.wav, 교체 가능)
 ├── samples/               # 렌더 샘플 MP4 + 타임라인 JSON
 ├── scripts/smoke_server.py# 실제 서버 기동 후 HTTP 전 과정 스모크 테스트
-├── tests/                 # pytest 55개
+├── tests/                 # pytest 109개
 ├── Dockerfile · docker-compose.yml
 ├── requirements*.txt · .env.example
 └── catalog.json           # 밈/효과음 태그 데이터 (자동 생성·수정 가능)
@@ -260,7 +263,60 @@ location / {
 
 ---
 
-## 10. 유튜브 업로드 (선택)
+## 10. 디스코드 봇 (선택)
+
+웹 화면 대신 **디스코드 채팅으로 주문**할 수 있습니다. 봇은 웹 서버와 **같은 프로세스**에서
+백그라운드로 돌기 때문에, Altare 같은 무료 서버에서 추가 배포나 포트 없이 그대로 씁니다.
+
+### 10-1. 준비 (Discord Developer Portal)
+
+1. <https://discord.com/developers/applications> → **New Application** → **Bot** → **Reset Token** → 값 복사 (한 번만 보입니다)
+2. 같은 화면의 **Privileged Gateway Intents** 에서 **MESSAGE CONTENT INTENT** 를 **켜기**
+   — 이걸 켜지 않으면 `!쇼츠` 같은 명령이 봇에 닿지 않습니다 (봇 로그에 `PrivilegedIntentsRequired`가 뜨면 이 설정이 꺼진 것입니다)
+3. **OAuth2 → URL Generator** → scopes `bot` → permissions `Send Messages`, `Attach Files`, `Read Message History` → 생성된 URL 로 서버에 초대
+
+### 10-2. 환경변수
+
+```bash
+# .env (docker compose 는 이 파일을 자동으로 읽습니다)
+DISCORD_BOT_TOKEN=여기에_복사한_토큰
+# 비우면 전체 허용, 넣으면 해당 Discord user ID 만 허용 (쉼표 구분)
+DISCORD_ALLOWED_USER_IDS=123456789012345678,987654321098765432
+# 디스코드 일반 서버 첨부 한도 10MB 기준. 넘으면 목표치로 자동 재압축
+# DISCORD_MAX_UPLOAD_MB=10
+# DISCORD_TARGET_UPLOAD_MB=9.5
+```
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `DISCORD_BOT_TOKEN` | (없음) | **비어 있으면 봇을 켜지 않고 웹 서버만 동작**합니다 |
+| `DISCORD_ALLOWED_USER_IDS` | (없음) | 쉼표 구분 user ID. 비우면 모든 사용자 허용 |
+| `DISCORD_MAX_UPLOAD_MB` | `10` | 이 용량을 넘으면 재압축 시도 |
+| `DISCORD_TARGET_UPLOAD_MB` | `9.5` | 재압축 목표 용량 |
+
+### 10-3. 쓰는 법
+
+| 입력 | 결과 |
+|---|---|
+| `!쇼츠 자취생이 공감하는 편의점 꿀조합 TOP 5` | 영상 제작 |
+| `!쇼츠 편의점 꿀조합 \| 반말, 템포 빠르게, 자막 12자` | 주제 + 편집 지침 (`\|` 로 구분) |
+| `!shorts ...` | 영문 명령도 동일하게 동작 |
+| `@봇 자취생 꿀조합` (멘션) / **DM** 으로 지침만 | 똑같이 제작으로 처리 |
+| `!상태` / `!status` | AI provider · ffmpeg 인식 여부 · 밈/효과음 개수 · 업로드 한도 |
+| `!도움` / `!help` | 사용법 안내 |
+
+- 접수하면 `🎬 제작 시작할게! (주제)` 를 보내고, 렌더 중에는 진행률을 **10여 초 간격으로 수정**합니다.
+- 완성되면 MP4를 **첨부**하고 `데모 모드 vs 실제 AI`, 길이·해상도·용량, 소요 시간을 함께 알려 줍니다.
+- 10MB를 넘으면 영상 길이로 비트레이트를 역산해 **9.5MB 이하로 자동 재압축**하고, 그래도 안 되면 용량과 함께 웹 다운로드 안내를 붙입니다.
+- 렌더는 **스레드**에서 돌아 웹 서버의 이벤트 루프를 막지 않고, 웹 UI와 **같은 렌더 락**을 써서 한 번에 한 편만 렌더합니다.
+- 실패하면 원인을 한 줄로 회신하고 봇은 계속 살아 있습니다.
+- 봇만 따로 띄우고 싶으면: `DISCORD_BOT_TOKEN=... python -m app.discord_bot`
+- 배포 상태는 웹의 `GET /api/status` → `discord` 필드(`configured` · `running` · `connected` · `error`)에서 볼 수 있습니다.
+- uvicorn 워커는 **1개로 유지**하세요. 워커를 늘리면 같은 토큰으로 봇이 여러 번 로그인해 메시지가 중복될 수 있습니다.
+
+---
+
+## 11. 유튜브 업로드 (선택)
 
 ```bash
 pip install -r requirements-youtube.txt
@@ -279,7 +335,7 @@ python -m app.cli --topic "편의점 신상 과자" --upload --privacy private
 
 ---
 
-## 11. CLI 레퍼런스
+## 12. CLI 레퍼런스
 
 ```bash
 python -m app.cli --help
@@ -311,11 +367,12 @@ python -m app.cli --help
 
 ---
 
-## 12. 테스트
+## 13. 테스트
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                       # 55 passed, 1 skipped (edge-tts 네트워크 테스트)
+pytest                       # 109 passed, 1 skipped (edge-tts 네트워크 테스트)
+ruff check                   # 린트 (ruff.toml 기준)
 EDGE_TTS_TEST=1 pytest tests/test_tts.py -k edge   # 실제 TTS까지 확인
 python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 HTTP 전 과정
 ```
@@ -324,7 +381,7 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 
 ---
 
-## 13. 동작 원리 (설계 메모)
+## 14. 동작 원리 (설계 메모)
 
 - **한글 자막이 절대 깨지지 않는 이유** — `drawtext`/`libass`는 ffmpeg 빌드와 폰트 설정에 따라 한글이 □로 나오는 일이 잦습니다. 이 프로젝트는 제목·배지·자막을 **Pillow로 RGBA PNG 레이어**로 그리고, 프레임을 `rawvideo`로 ffmpeg에 파이프해 `overlay` 합니다. 폰트 파일만 있으면 어떤 ffmpeg에서도 동일하게 나옵니다.
 - **컷과 음성이 정확히 붙는 이유** — 문장별 WAV를 만든 뒤 `wave` 모듈로 **샘플 수**를 세어 길이를 잽니다(추정 아님). 컷 길이 = 음성 길이 + 여백. 컷 시작 시각에 효과음을 `adelay`로 배치합니다.
@@ -333,7 +390,7 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 
 ---
 
-## 14. 트러블슈팅
+## 15. 트러블슈팅
 
 | 증상 | 해결 |
 |---|---|
@@ -344,11 +401,14 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 | 렌더가 너무 느림 | `VIDEO_THREADS=1`, `VIDEO_PRESET=veryfast`, `VIDEO_FPS=24`, `RANKS=5` 유지. 테스트는 `--width 360 --height 640` |
 | 메모리 부족(OOM) | `docker-compose.yml`의 `mem_limit` 확인, 동시 렌더는 1개로 제한되어 있습니다(내부 세마포어) |
 | 밈이 안 나옴 | `catalog.json`의 `tags`/`desc` 확인 → 웹 **[카탈로그 새로고침]** → 대본 미리보기에서 `밈` 값 확인 |
+| 디스코드 봇이 명령에 반응 없음 | Developer Portal → Bot → **Message Content Intent** 활성화 후 재시작. 채널 권한(`Send Messages`, `Attach Files`)도 확인 |
+| 봇 로그 `LoginFailure` | `DISCORD_BOT_TOKEN` 오타/만료 → Developer Portal 에서 **Reset Token** 후 `.env` 갱신 |
+| 봇이 영상 대신 "용량 초과" 안내 | 10MB 넘고 자동 재압축도 실패. `VIDEO_CRF=26~28` 또는 `RANKS=3~4`로 원본을 가볍게 |
 | Docker 볼륨 권한 오류 | 호스트 폴더 소유자를 컨테이너 사용자에 맞추거나 `chmod -R 777 memes sfx bgm output cache`(개인 서버 한정) |
 
 ---
 
-## 15. 한계와 다음 단계
+## 16. 한계와 다음 단계
 
 - 밈은 **정지 이미지/GIF 첫 프레임** 기반입니다(동영상 클립 합성은 미지원).
 - 자동 얼굴 추적·스톡 영상 검색은 없습니다(무료·저사양 유지 목적).

@@ -373,8 +373,8 @@ class VideoRenderer:
         font_size = max(12, int(self.settings.caption_size * k))
         max_w = int(self.width * 0.86)
         lines = wrap_text(load_font(font_size, path=self.settings.font_path), segment.caption, max_w, max_lines=2)
-        while lines and any(text_width(load_font(font_size, path=self.settings.font_path), l) > max_w
-                            for l in lines) and font_size > int(50 * k):
+        while lines and any(text_width(load_font(font_size, path=self.settings.font_path), text_line) > max_w
+                            for text_line in lines) and font_size > int(50 * k):
             font_size -= max(1, int(4 * k))
             lines = wrap_text(load_font(font_size, path=self.settings.font_path), segment.caption, max_w, max_lines=2)
         if not lines:

@@ -1,0 +1,10 @@
+# 린트 기준 — flake8 등가 규칙(E4/E7/E9/F) + import 정렬(I) + 경고(W).
+# 스타일 취향 규칙(Optional → X | None 등)으로 기존 코드 전체를 흔들지 않도록 범위를 고정한다.
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W", "I"]
+
+[lint.isort]
+known-first-party = ["app"]

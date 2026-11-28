@@ -9,11 +9,13 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import secrets
 import threading
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -27,11 +29,13 @@ from .catalog import AUDIO_EXTS, IMAGE_EXTS, Catalog
 from .config import PROVIDER_PRESETS, VOICES, Settings, load_settings
 from .planner import PlanError, apply_guideline_tuning, build_timeline, demo_plan
 from .renderer import cleanup_old_outputs, probe_media, render
+from .runtime import RENDER_LOCK as _RENDER_LOCK
 
 INDEX_PATH = Path(__file__).parent / "index.html"
 MAX_UPLOAD_BYTES = 40 * 1024 * 1024
-_RENDER_LOCK = threading.Semaphore(1)
 _JOB_LOCK = threading.Lock()
+
+log = logging.getLogger(__name__)
 
 
 # --------------------------------------------------------------------------- #
@@ -146,11 +150,29 @@ def _safe_name(filename: str) -> str:
 # --------------------------------------------------------------------------- #
 # 앱 팩토리
 # --------------------------------------------------------------------------- #
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """앱 수명주기 — DISCORD_BOT_TOKEN 이 있으면 디스코드 봇도 함께 띄운다."""
+    from .discord_bot import start_from_env, stop_bot
+
+    handle = None
+    try:
+        handle = await start_from_env(app.state.settings, app.state.catalog)
+    except Exception:  # noqa: BLE001 - 봇 오류로 웹 서버가 죽으면 안 된다
+        log.warning("디스코드 봇 기동 실패 — 웹 서버만 계속합니다", exc_info=True)
+    app.state.discord_bot = handle
+    try:
+        yield
+    finally:
+        await stop_bot(handle)
+        app.state.discord_bot = None
+
+
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     base_settings = settings or load_settings()
     base_settings.ensure_dirs()
 
-    app = FastAPI(title="랭킹 쇼츠 자동 편집기", version=__version__)
+    app = FastAPI(title="랭킹 쇼츠 자동 편집기", version=__version__, lifespan=_lifespan)
     app.state.settings = base_settings
     app.state.catalog = Catalog.load(base_settings)
 
@@ -184,6 +206,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         data["catalog"] = catalog.stats()
         data["version"] = __version__
         data["providers"] = {k: v["label"] for k, v in PROVIDER_PRESETS.items()}
+        from .discord_bot import discord_status
+
+        data["discord"] = discord_status(getattr(app.state, "discord_bot", None))
         return data
 
     @app.get("/api/library")

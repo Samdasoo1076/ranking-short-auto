@@ -8,3 +8,5 @@ edge-tts>=6.1.10
 pillow>=10.2
 python-multipart>=0.0.9
 pydantic>=2.6
+# 디스코드 봇 (DISCORD_BOT_TOKEN 을 설정했을 때만 실제로 쓰임)
+discord.py>=2.4
