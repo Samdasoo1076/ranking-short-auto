@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>랭킹 쇼츠 자동 편집기</title>
+<style>
+  :root{
+    --bg:#0b0d15; --panel:#141826; --panel2:#1b2033; --line:#2a3147;
+    --text:#eef1f8; --muted:#98a1bd; --accent:#7c4dff; --accent2:#00e0b8;
+    --danger:#ff4d6d; --ok:#42d392;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#1a1440 0%,var(--bg) 55%) fixed;
+       color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;}
+  header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--line);
+         background:rgba(11,13,21,.75);backdrop-filter:blur(8px);position:sticky;top:0;z-index:20;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0;letter-spacing:-.3px}
+  header .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 16px var(--accent)}
+  .badges{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+  .badge{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted)}
+  .badge.ok{color:#bff5df;border-color:#1f5c45;background:#10241d}
+  .badge.warn{color:#ffd9a8;border-color:#5c4520;background:#241c10}
+  main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;padding:22px 26px 60px;max-width:1400px;margin:0 auto}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);border:1px solid var(--line);border-radius:18px;padding:20px}
+  .card h2{font-size:15px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+  .card h2 .n{width:22px;height:22px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;
+               display:grid;place-items:center;font-weight:700}
+  label{display:block;font-size:12.5px;color:var(--muted);margin:14px 0 6px}
+  input[type=text],input[type=password],input[type=number],textarea,select{
+    width:100%;background:#0c1020;border:1px solid var(--line);color:var(--text);border-radius:11px;
+    padding:11px 13px;font-size:14px;font-family:inherit;outline:none}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,77,255,.18)}
+  textarea{resize:vertical;min-height:96px;line-height:1.55}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
+  .actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+  button{border:0;border-radius:12px;padding:12px 18px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;
+         transition:transform .08s ease,filter .15s ease}
+  button:active{transform:translateY(1px)}
+  button.primary{background:linear-gradient(135deg,#7c4dff,#5b2bd9);color:#fff;box-shadow:0 8px 26px rgba(124,77,255,.35)}
+  button.ghost{background:#0f1424;color:var(--text);border:1px solid var(--line)}
+  button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+  .progress{height:10px;border-radius:999px;background:#0c1020;border:1px solid var(--line);overflow:hidden;margin-top:14px}
+  .progress > div{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s ease}
+  .stage{font-size:12.5px;color:var(--muted);margin-top:9px;min-height:18px}
+  .video-wrap{margin-top:16px;display:none;gap:14px;align-items:flex-start}
+  .video-wrap.show{display:flex}
+  video{width:100%;max-height:560px;border-radius:14px;background:#000;border:1px solid var(--line)}
+  .meta{font-size:12.5px;color:var(--muted);line-height:1.65}
+  .meta b{color:var(--text)}
+  .error{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:#2a1220;
+         border:1px solid #5c2039;color:#ffc2d1;font-size:13px;white-space:pre-wrap}
+  .error.show{display:block}
+  .tabs{display:flex;gap:6px;margin:18px 0 12px}
+  .tab{padding:8px 13px;border-radius:10px;font-size:12.5px;color:var(--muted);cursor:pointer;border:1px solid transparent}
+  .tab.active{background:#0f1424;border-color:var(--line);color:var(--text)}
+  .plan{display:none;flex-direction:column;gap:10px;max-height:520px;overflow:auto;padding-right:4px}
+  .plan.show{display:flex}
+  .seg{display:flex;gap:12px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#0e1322}
+  .seg .rank{min-width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#0b0d15}
+  .seg .body{min-width:0}
+  .seg .cap{font-weight:700;font-size:14.5px}
+  .seg .nar{font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.55}
+  .seg .tags{font-size:11px;color:#7f8aa8;margin-top:7px}
+  .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin-top:14px}
+  .meme{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#0e1322;position:relative}
+  .meme img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block}
+  .meme .m-body{padding:8px 9px}
+  .meme .m-name{font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meme .m-tags{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meme .del{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:8px;background:rgba(11,13,21,.85);
+               border:1px solid var(--line);color:#ff9ab0;font-size:13px;display:grid;place-items:center;cursor:pointer;padding:0}
+  .sfx-list{display:flex;flex-direction:column;gap:7px;margin-top:12px}
+  .sfx{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid var(--line);border-radius:11px;background:#0e1322}
+  .sfx audio{height:30px;margin-left:auto;max-width:190px}
+  .sfx .s-name{font-size:12.5px}
+  .sfx .s-tags{font-size:10.5px;color:var(--muted)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:760px){.split{grid-template-columns:1fr}.row,.row3{grid-template-columns:1fr}}
+  footer{text-align:center;padding:20px;color:#5f6885;font-size:12px}
+  .spin{display:inline-block;width:12px;height:12px;border:2px solid #ffffff44;border-top-color:#fff;border-radius:50%;
+        animation:sp .8s linear infinite;vertical-align:-1px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot"></span>
+  <h1>랭킹 쇼츠 자동 편집기</h1>
+  <div class="badges" id="badges"></div>
+</header>
+
+<main>
+  <!-- 입력 + 결과 -->
+  <section class="card">
+    <h2><span class="n">1</span> 주제와 편집 지침</h2>
+    <label for="topic">주제 (필수)</label>
+    <input id="topic" type="text" placeholder="예: 가성비 무선 키보드, 편의점 신상 과자, 2026년 노트북">
+    <label for="guidelines">편집 지침 (말투 · 템포 · 자막 스타일 · 밈 규칙)</label>
+    <textarea id="guidelines" placeholder="예) 반말로 짧게 끊어서, 템포 빠르게. 자막은 12자 안쪽 굵게. 밈은 2위랑 1위에서 크게 터뜨리고, 효과음은 순위 공개마다. 마지막에 '여러분 픽은?' 넣기."></textarea>
+    <div class="hint">지침에 "빠르게/느리게", "자막 크게", "반말/존댓말"이 들어 있으면 목소리 속도와 자막 크기에 자동 반영됩니다.</div>
+
+    <div class="row3" style="margin-top:14px">
+      <div>
+        <label for="ranks">순위 개수</label>
+        <input id="ranks" type="number" min="2" max="10" value="5">
+      </div>
+      <div>
+        <label for="voice">목소리</label>
+        <select id="voice"></select>
+      </div>
+      <div>
+        <label for="rate">말 속도</label>
+        <select id="rate">
+          <option value="+0%">보통</option>
+          <option value="+8%" selected>약간 빠르게 (+8%)</option>
+          <option value="+16%">빠르게 (+16%)</option>
+          <option value="+24%">아주 빠르게 (+24%)</option>
+          <option value="-6%">차분하게 (-6%)</option>
+        </select>
+      </div>
+    </div>
+
+    <h2 style="margin-top:26px"><span class="n">2</span> 대본 엔진</h2>
+    <div class="row">
+      <div>
+        <label for="provider">LLM 제공자</label>
+        <select id="provider">
+          <option value="auto">자동 (설정된 키 사용)</option>
+          <option value="demo">데모 모드 (키 없이)</option>
+          <option value="groq">Groq</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+      </div>
+      <div>
+        <label for="model">모델 (비우면 기본값)</label>
+        <input id="model" type="text" placeholder="예: llama-3.3-70b-versatile">
+      </div>
+    </div>
+    <label for="apikey">API 키 (이 화면에서만 사용, 디스크에 저장하지 않음)</label>
+    <input id="apikey" type="password" placeholder="gsk_... / AIza... / sk-or-...">
+    <div class="hint">키 없이도 <b>데모 모드</b>로 전체 파이프라인이 돌아갑니다. 서버에 키를 두려면 <code>.env</code>의 <code>GROQ_API_KEY</code> 등을 쓰세요.</div>
+
+    <div class="actions">
+      <button class="primary" id="btn-generate">영상 생성</button>
+      <button class="ghost" id="btn-plan">대본만 미리보기</button>
+    </div>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="stage" id="stage">대기 중</div>
+    <div class="error" id="error"></div>
+
+    <div class="video-wrap" id="result">
+      <div style="flex:1 1 55%"><video id="player" controls playsinline></video></div>
+      <div style="flex:1 1 45%">
+        <div class="meta" id="result-meta"></div>
+        <div class="actions" style="margin-top:12px">
+          <a id="download" href="#"><button class="ghost">MP4 다운로드</button></a>
+          <a id="meta-json" href="#" target="_blank"><button class="ghost">타임라인 JSON</button></a>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs" id="tabs" style="display:none">
+      <div class="tab active" data-tab="plan">대본</div>
+    </div>
+    <div class="plan" id="plan"></div>
+  </section>
+
+  <!-- 라이브러리 -->
+  <section class="card">
+    <h2><span class="n">3</span> 밈·효과음 라이브러리</h2>
+    <div class="hint" id="lib-summary">불러오는 중…</div>
+
+    <label for="upload-kind">업로드 대상</label>
+    <div class="row">
+      <select id="upload-kind">
+        <option value="memes">밈 이미지 (png/jpg/gif/webp)</option>
+        <option value="sfx">효과음 (wav/mp3/ogg/m4a)</option>
+      </select>
+      <input type="file" id="upload-files" multiple style="padding:8px;background:#0c1020;border:1px solid var(--line);border-radius:11px;color:var(--muted)">
+    </div>
+    <label for="upload-tags">태그 (선택 · 쉼표 구분)</label>
+    <input id="upload-tags" type="text" placeholder="예: 충격, 놀람, 반전">
+    <div class="actions" style="margin-top:12px">
+      <button class="ghost" id="btn-upload">업로드</button>
+      <button class="ghost" id="btn-refresh">카탈로그 새로고침</button>
+    </div>
+
+    <div class="lib-grid" id="memes"></div>
+    <div class="sfx-list" id="sfx"></div>
+    <div class="hint" style="margin-top:16px">파일을 추가하면 태그는 파일명에서 자동 추론됩니다. 더 정확히 하려면 <code>catalog.json</code>의 <code>tags</code>·<code>desc</code>를 직접 고치세요.</div>
+  </section>
+</main>
+<footer>Edge TTS + ffmpeg + Pillow · 1080x1920 세로 MP4 · <span id="ffnote"></span></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentJob = null;
+let pollTimer = null;
+
+const ACCENT = {"5":"#54bef0","4":"#78cd82","3":"#ffd154","2":"#ff8a4c","1":"#ff3d60","hook":"#7c4dff","outro":"#40e0d0"};
+
+async function api(path, options){
+  const res = await fetch(path, options);
+  if(!res.ok){
+    let detail = res.status + " " + res.statusText;
+    try{ const j = await res.json(); detail = j.detail || JSON.stringify(j); }catch(e){}
+    throw new Error(detail);
+  }
+  const ct = res.headers.get("content-type") || "";
+  return ct.includes("json") ? res.json() : res.text();
+}
+
+function showError(msg){
+  const box = $("error");
+  box.textContent = msg || "";
+  box.classList.toggle("show", !!msg);
+}
+
+async function loadStatus(){
+  try{
+    const st = await api("/api/status");
+    const badges = [];
+    badges.push(`<span class="badge ${st.ffmpeg ? "ok" : "warn"}">ffmpeg ${st.ffmpeg ? "준비됨" : "없음"}</span>`);
+    badges.push(`<span class="badge ${st.provider === "demo" ? "warn" : "ok"}">${st.mode}</span>`);
+    badges.push(`<span class="badge">밈 ${st.catalog.memes} · 효과음 ${st.catalog.sfx}</span>`);
+    badges.push(`<span class="badge">${st.size} · ${st.fps}fps</span>`);
+    $("badges").innerHTML = badges.join("");
+    $("ffnote").textContent = st.ffmpeg_path ? st.ffmpeg_path.split("/").pop() : "ffmpeg 미설치";
+
+    const voiceSel = $("voice");
+    if(!voiceSel.options.length){
+      for(const [val, label] of Object.entries(st.voices)){
+        const opt = document.createElement("option");
+        opt.value = val; opt.textContent = label;
+        if(val === st.tts_voice) opt.selected = true;
+        voiceSel.appendChild(opt);
+      }
+    }
+    renderLibrary(st.catalog);
+  }catch(e){ showError("상태 조회 실패: " + e.message); }
+}
+
+function renderLibrary(cat){
+  $("lib-summary").innerHTML = `밈 <b>${cat.memes}</b>개 · 효과음 <b>${cat.sfx}</b>개 · 카탈로그 <code>${cat.catalog_path}</code>`;
+  $("memes").innerHTML = (cat.meme_files || []).map(m => `
+    <div class="meme">
+      <img src="/files/memes/${encodeURIComponent(m.name)}?t=${Date.now()}" alt="${m.name}" loading="lazy">
+      <button class="del" title="삭제" data-name="${m.name}">×</button>
+      <div class="m-body">
+        <div class="m-name">${m.name}</div>
+        <div class="m-tags">${(m.tags || []).join(", ")}</div>
+      </div>
+    </div>`).join("");
+  $("memes").querySelectorAll(".del").forEach(btn => {
+    btn.onclick = async () => {
+      if(!confirm(btn.dataset.name + " 파일을 삭제할까요?")) return;
+      try{ await api("/api/library/memes/" + encodeURIComponent(btn.dataset.name), {method:"DELETE"}); await loadStatus(); }
+      catch(e){ showError("삭제 실패: " + e.message); }
+    };
+  });
+  $("sfx").innerHTML = (cat.sfx_files || []).map(s => `
+    <div class="sfx">
+      <div>
+        <div class="s-name">${s.name}</div>
+        <div class="s-tags">${(s.tags || []).join(", ")}</div>
+      </div>
+      <audio controls preload="none" src="/files/sfx/${encodeURIComponent(s.name)}"></audio>
+    </div>`).join("");
+}
+
+function payload(){
+  const md = new FormData();
+  md.append("topic", $("topic").value.trim());
+  md.append("guidelines", $("guidelines").value.trim());
+  md.append("ranks", $("ranks").value);
+  md.append("voice", $("voice").value);
+  md.append("rate", $("rate").value);
+  md.append("provider", $("provider").value);
+  md.append("model", $("model").value.trim());
+  md.append("api_key", $("apikey").value.trim());
+  return md;
+}
+
+function renderPlan(tl){
+  const plan = $("plan");
+  $("tabs").style.display = "flex";
+  plan.classList.add("show");
+  plan.innerHTML = tl.segments.map(seg => {
+    const key = seg.kind === "item" ? String(seg.rank) : seg.kind;
+    const color = ACCENT[key] || "#7c4dff";
+    const badge = seg.kind === "item" ? seg.rank + "위" : (seg.kind === "hook" ? "INTRO" : "OUTRO");
+    return `<div class="seg">
+      <div class="rank" style="background:${color}">${badge}</div>
+      <div class="body">
+        <div class="cap">${seg.caption}</div>
+        <div class="nar">${seg.narration}</div>
+        <div class="tags">${seg.name ? "#" + seg.name + " · " : ""}밈 ${seg.meme || "없음"} · SFX ${seg.sfx || "없음"} · ${seg.effect}${seg.duration ? " · " + seg.duration.toFixed(1) + "s" : ""}</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+$("btn-plan").onclick = async () => {
+  showError("");
+  const btn = $("btn-plan");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>생성 중';
+  try{
+    const tl = await api("/api/plan", {method:"POST", body: payload()});
+    renderPlan(tl);
+    $("stage").textContent = `대본 준비 완료 · ${tl.segments.length}컷 · 예상 ${(tl.total_duration || 0).toFixed(1)}초`;
+  }catch(e){ showError("대본 생성 실패: " + e.message); }
+  finally{ btn.disabled = false; btn.textContent = "대본만 미리보기"; }
+};
+
+$("btn-generate").onclick = async () => {
+  showError("");
+  if(!$("topic").value.trim()){ showError("주제를 입력해 주세요."); return; }
+  const btn = $("btn-generate");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>렌더 중';
+  $("result").classList.remove("show");
+  $("bar").style.width = "2%";
+  $("stage").textContent = "작업 등록…";
+  try{
+    const data = await api("/api/generate", {method:"POST", body: payload()});
+    currentJob = data.job_id;
+    poll();
+  }catch(e){
+    showError("생성 요청 실패: " + e.message);
+    btn.disabled = false; btn.textContent = "영상 생성";
+  }
+};
+
+function poll(){
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    if(!currentJob) return;
+    try{
+      const job = await api("/api/jobs/" + currentJob);
+      $("bar").style.width = Math.round(job.progress * 100) + "%";
+      $("stage").textContent = job.stage || job.status;
+      if(job.timeline) renderPlan(job.timeline);
+      if(job.status === "done"){
+        $("bar").style.width = "100%";
+        $("stage").textContent = "완료 · " + (job.duration ? job.duration.toFixed(1) + "초 영상" : "");
+        const src = "/media/" + job.id + ".mp4?t=" + Date.now();
+        $("player").src = src;
+        $("download").href = "/download/" + job.id;
+        $("meta-json").href = "/media/" + job.id + ".json";
+        $("result").classList.add("show");
+        $("result-meta").innerHTML = `<b>${job.title || ""}</b><br>
+          길이 ${(job.duration||0).toFixed(1)}초 · ${job.width}x${job.height} · ${job.size_mb}MB<br>
+          대본: ${job.source}<br><span style="color:#6f7896">${job.output}</span>`;
+        const btn = $("btn-generate");
+        btn.disabled = false; btn.textContent = "영상 생성";
+        loadStatus();
+        return;
+      }
+      if(job.status === "error"){
+        showError("렌더 실패: " + job.error);
+        const btn = $("btn-generate");
+        btn.disabled = false; btn.textContent = "영상 생성";
+        return;
+      }
+      poll();
+    }catch(e){
+      showError("진행 상황 조회 실패: " + e.message);
+      const btn = $("btn-generate");
+      btn.disabled = false; btn.textContent = "영상 생성";
+    }
+  }, 1200);
+}
+
+$("btn-upload").onclick = async () => {
+  const files = $("upload-files").files;
+  if(!files || !files.length){ showError("파일을 선택해 주세요."); return; }
+  const fd = new FormData();
+  fd.append("kind", $("upload-kind").value);
+  fd.append("tags", $("upload-tags").value.trim());
+  for(const f of files) fd.append("files", f);
+  try{
+    const res = await api("/api/library/upload", {method:"POST", body: fd});
+    $("upload-files").value = ""; $("upload-tags").value = "";
+    await loadStatus();
+    $("stage").textContent = `${res.saved.length}개 파일 추가됨`;
+  }catch(e){ showError("업로드 실패: " + e.message); }
+};
+
+$("btn-refresh").onclick = async () => {
+  try{ await api("/api/library/refresh", {method:"POST"}); await loadStatus(); $("stage").textContent = "카탈로그 새로고침 완료"; }
+  catch(e){ showError("새로고침 실패: " + e.message); }
+};
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    $("plan").classList.toggle("show", tab.dataset.tab === "plan");
+  };
+});
+
+loadStatus();
+</script>
+</body>
+</html>

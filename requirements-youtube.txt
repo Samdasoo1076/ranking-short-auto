@@ -1,0 +1,7 @@
+# 유튜브 업로드(선택) — 필요할 때만 설치
+#   pip install -r requirements-youtube.txt
+#   python -m app.youtube_uploader --auth
+google-api-python-client>=2.120
+google-auth>=2.28
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2

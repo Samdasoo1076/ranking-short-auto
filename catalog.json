@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "memes": {
+    "clap.png": {
+      "tags": [
+        "박수",
+        "짝짝짝",
+        "인정",
+        "칭찬",
+        "clap",
+        "applause",
+        "respect"
+      ],
+      "desc": "칭찬/인정/1위 축하 장면"
+    },
+    "fire.png": {
+      "tags": [
+        "화제",
+        "불",
+        "핫",
+        "인기",
+        "fire",
+        "hot",
+        "trend"
+      ],
+      "desc": "요즘 난리난 화제·인기 아이템"
+    },
+    "money.png": {
+      "tags": [
+        "돈",
+        "가격",
+        "가성비",
+        "money",
+        "price",
+        "cheap"
+      ],
+      "desc": "가격·가성비·이득 이야기에 쓰는 돈 밈"
+    },
+    "question.png": {
+      "tags": [
+        "의문",
+        "???",
+        "물음표",
+        "황당",
+        "어이없음",
+        "question",
+        "confused",
+        "huh"
+      ],
+      "desc": "의문·황당·반전 의심 장면"
+    },
+    "shock.png": {
+      "tags": [
+        "충격",
+        "놀람",
+        "반전",
+        "shock",
+        "surprise",
+        "wow"
+      ],
+      "desc": "놀라운 사실을 꺼낼 때 쓰는 충격 반응"
+    },
+    "success.png": {
+      "tags": [
+        "성공",
+        "추천",
+        "득템",
+        "success",
+        "win",
+        "pick"
+      ],
+      "desc": "추천·득템·만족 장면"
+    }
+  },
+  "sfx": {
+    "boom.wav": {
+      "tags": [
+        "충격",
+        "강조",
+        "쿵",
+        "boom",
+        "impact",
+        "hit"
+      ],
+      "desc": "낮은 쿵 소리, 충격/임팩트 강조"
+    },
+    "ding.wav": {
+      "tags": [
+        "정답",
+        "알림",
+        "순위공개",
+        "ding",
+        "bell",
+        "reveal"
+      ],
+      "desc": "맑은 종소리, 순위 공개/정답 공개에 사용"
+    },
+    "pop.wav": {
+      "tags": [
+        "팝",
+        "등장",
+        "가벼움",
+        "pop",
+        "click",
+        "appear"
+      ],
+      "desc": "짧은 팝, 자막·밈 등장에 사용"
+    },
+    "whoosh.wav": {
+      "tags": [
+        "전환",
+        "휙",
+        "빠른컷",
+        "whoosh",
+        "transition",
+        "swoosh"
+      ],
+      "desc": "짧은 휘익 소리, 컷 전환에 사용"
+    }
+  }
+}

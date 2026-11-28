@@ -1,0 +1,30 @@
+services:
+  ranking-shorts:
+    build: .
+    image: ranking-shorts-auto:latest
+    container_name: ranking-shorts
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Seoul
+      VIDEO_THREADS: "1"      # 1.5 vCPU 환경 기준
+      VIDEO_PRESET: veryfast
+    volumes:
+      # 사용자가 밈/효과음을 계속 추가하는 폴더는 호스트와 공유 (컨테이너 재생성에도 유지)
+      - ./memes:/app/memes
+      - ./sfx:/app/sfx
+      - ./bgm:/app/bgm
+      - ./output:/app/output
+      - ./cache:/app/cache
+    # 6GB 인스턴스에서 OS/ffmpeg 여유분을 남긴다
+    mem_limit: 5g
+    cpus: 1.5
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:8000/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 25s
+      retries: 3

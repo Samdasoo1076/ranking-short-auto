@@ -1,0 +1,10 @@
+# 랭킹 쇼츠 자동 편집기 — 무료 티어(6GB RAM / CPU only) 기준 런타임 의존성
+# 유튜브 업로드까지 쓸 때만 requirements-youtube.txt 를 추가로 설치하세요.
+
+fastapi>=0.110
+uvicorn[standard]>=0.29
+httpx>=0.27
+edge-tts>=6.1.10
+pillow>=10.2
+python-multipart>=0.0.9
+pydantic>=2.6

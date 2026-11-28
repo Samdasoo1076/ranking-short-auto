@@ -1,0 +1,127 @@
+{
+  "topic": "가성비 무선 키보드",
+  "title": "가성비 무선 키보드 TOP 5",
+  "source": "demo",
+  "ranks": 5,
+  "description": "가성비 무선 키보드 TOP 5 정리. shorts 랭킹 top5",
+  "hashtags": [
+    "shorts",
+    "랭킹",
+    "top5"
+  ],
+  "notes": [
+    "데모 대본입니다. API 키를 넣으면 주제에 맞는 실제 대본이 생성됩니다.",
+    "렌더 완료: 50.2초 소요"
+  ],
+  "total_duration": 28.918,
+  "segments": [
+    {
+      "kind": "hook",
+      "rank": null,
+      "name": "오프닝",
+      "narration": "지금부터 가성비 무선 키보드 TOP 5 뽑아볼게.",
+      "caption": "TOP 5 시작",
+      "meme": "fire.png",
+      "sfx": "whoosh.wav",
+      "effect": "zoom_in",
+      "keywords": [],
+      "duration": 3.113,
+      "start": 0.0,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/ac19b3999dc09b30a988.wav"
+    },
+    {
+      "kind": "item",
+      "rank": 5,
+      "name": "가성비 미쳤음",
+      "narration": "가성비 무선 키보드 가성비 진짜 미쳤어. 이 가격이면 그냥 사야 돼.",
+      "caption": "가격이 말이 안 됨",
+      "meme": "money.png",
+      "sfx": "ding.wav",
+      "effect": "zoom_in",
+      "keywords": [
+        "가성비 미쳤음"
+      ],
+      "duration": 5.32,
+      "start": 3.113,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/39b6781af59594225ef5.wav"
+    },
+    {
+      "kind": "item",
+      "rank": 4,
+      "name": "디자인 실화",
+      "narration": "디자인은 딱 봐도 달라. 사진만 봐도 느낌 옴.",
+      "caption": "비주얼부터 다름",
+      "meme": "shock.png",
+      "sfx": "pop.wav",
+      "effect": "punch",
+      "keywords": [
+        "디자인 실화"
+      ],
+      "duration": 4.016,
+      "start": 8.434,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/0c0a6ba44019eb8278b3.wav"
+    },
+    {
+      "kind": "item",
+      "rank": 3,
+      "name": "성능 반전",
+      "narration": "스펙 보면 솔직히 놀라. 이 정도면 상위권 감이야.",
+      "caption": "스펙 보면 놀람",
+      "meme": "fire.png",
+      "sfx": "whoosh.wav",
+      "effect": "pan_right",
+      "keywords": [
+        "성능 반전"
+      ],
+      "duration": 4.356,
+      "start": 12.45,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/d0824909f5b201956ef2.wav"
+    },
+    {
+      "kind": "item",
+      "rank": 2,
+      "name": "실사용 후기",
+      "narration": "실제로 써보면 느낌이 또 달라. 손이 계속 가.",
+      "caption": "써보니 이럼",
+      "meme": "success.png",
+      "sfx": "pop.wav",
+      "effect": "zoom_out",
+      "keywords": [
+        "실사용 후기"
+      ],
+      "duration": 4.076,
+      "start": 16.806,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/cb6bc50d2b12ed2160af.wav"
+    },
+    {
+      "kind": "item",
+      "rank": 1,
+      "name": "인생 아이템",
+      "narration": "결론은 이거야. 안 사면 후회해.",
+      "caption": "안 사면 후회함",
+      "meme": "clap.png",
+      "sfx": "ding.wav",
+      "effect": "punch",
+      "keywords": [
+        "인생 아이템"
+      ],
+      "duration": 3.289,
+      "start": 20.882,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/593417a04a3669575cfa.wav"
+    },
+    {
+      "kind": "outro",
+      "rank": null,
+      "name": "마무리",
+      "narration": "여기까지 가성비 무선 키보드 TOP 5였어. 너 픽은 뭐야?",
+      "caption": "너 픽은?",
+      "meme": "clap.png",
+      "sfx": "ding.wav",
+      "effect": "zoom_out",
+      "keywords": [],
+      "duration": 4.748,
+      "start": 24.171,
+      "audio_path": "/workspace/work/ranking-shorts-auto/cache/tts/da16af2f55440ff05185.wav"
+    }
+  ]
+}

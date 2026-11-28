@@ -1,0 +1,5 @@
+# 개발/테스트용 (운영 이미지에는 필요 없음)
+-r requirements.txt
+pytest>=8.0
+# ffmpeg 가 시스템에 없는 환경(예: 일부 CI)에서 정적 바이너리를 쓰고 싶을 때
+imageio-ffmpeg>=0.5
