@@ -153,7 +153,7 @@ ranking-short-auto/
 
 | 제공자 | 키 발급 | 기본 모델 | 비고 |
 |---|---|---|---|
-| **Groq** (추천) | https://console.groq.com/keys | `llama-3.3-70b-versatile` | 무료·매우 빠름(초당 수백 토큰) |
+| **Groq** (추천) | https://console.groq.com/keys | `qwen/qwen3.8-27b` | 무료·매우 빠름(초당 수백 토큰) |
 | **Google Gemini** | https://aistudio.google.com/app/apikey | `gemini-2.5-flash` | 무료 티어, 한국어 자연스러움 |
 | **OpenRouter** | https://openrouter.ai/keys | `meta-llama/llama-3.3-70b-instruct:free` | `:free` 모델은 무료(속도 변동) |
 

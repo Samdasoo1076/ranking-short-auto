@@ -227,7 +227,7 @@ def test_timeline_serialises(timeline):
 def test_llm_prompt_includes_catalog(settings, catalog):
     from app.planner import build_prompt
 
-    enabled = settings.copy(provider="groq", api_key="test", model="llama-3.3-70b-versatile")
+    enabled = settings.copy(provider="groq", api_key="test", model="qwen/qwen3.8-27b")
     messages = build_prompt("키보드", "반말", catalog, 5)
     text = "\n".join(m["content"] for m in messages)
     assert "shock.png" in text

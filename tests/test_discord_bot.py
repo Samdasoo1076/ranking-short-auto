@@ -181,9 +181,9 @@ def test_status_text_reports_mode_ffmpeg_and_library(settings, catalog):
 
 
 def test_status_text_marks_real_ai_provider(settings, catalog):
-    real = settings.copy(provider="groq", api_key="gsk_test", model="llama-3.3-70b-versatile")
+    real = settings.copy(provider="groq", api_key="gsk_test", model="qwen/qwen3.8-27b")
     text = bot.status_text(make_state(real, catalog))
-    assert "groq" in text and "llama-3.3-70b-versatile" in text
+    assert "groq" in text and "qwen/qwen3.8-27b" in text
 
 
 def test_help_text_lists_all_commands():

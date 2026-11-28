@@ -20,7 +20,7 @@ BASE_DIR = Path(os.environ.get("RSA_HOME") or Path(__file__).resolve().parent.pa
 PROVIDER_PRESETS: dict[str, dict[str, object]] = {
     "groq": {
         "base_url": "https://api.groq.com/openai/v1",
-        "model": "llama-3.3-70b-versatile",
+        "model": "qwen/qwen3.8-27b",
         "key_envs": ("GROQ_API_KEY",),
         "label": "Groq (무료)",
     },
