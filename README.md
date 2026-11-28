@@ -384,7 +384,8 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 ## 14. 동작 원리 (설계 메모)
 
 - **한글 자막이 절대 깨지지 않는 이유** — `drawtext`/`libass`는 ffmpeg 빌드와 폰트 설정에 따라 한글이 □로 나오는 일이 잦습니다. 이 프로젝트는 제목·배지·자막을 **Pillow로 RGBA PNG 레이어**로 그리고, 프레임을 `rawvideo`로 ffmpeg에 파이프해 `overlay` 합니다. 폰트 파일만 있으면 어떤 ffmpeg에서도 동일하게 나옵니다.
-- **컷과 음성이 정확히 붙는 이유** — 문장별 WAV를 만든 뒤 `wave` 모듈로 **샘플 수**를 세어 길이를 잽니다(추정 아님). 컷 길이 = 음성 길이 + 여백. 컷 시작 시각에 효과음을 `adelay`로 배치합니다.
+- **컷과 음성이 정확히 붙는 이유** — 문장별 WAV를 만든 뒤 `wave` 모듈로 **샘플 수**를 세어 길이를 잽니다(추정 아님). 컷 길이 = 음성 길이 + 여백. 컷 시작 시각에 효과음을 `adelay`로 배치합니다. 믹스에 들어가는 모든 링크는 `aresample=48000,aformat=...channel_layouts=stereo` 로 채널 레이아웃을 명시하고 출력에도 `-ac 2` 를 줍니다. ffmpeg 7.1+ 는 레이아웃 자동 추정을 끄기 때문에, 비워 두면 ffmpeg 9 의 aac 인코더와 협상하다 `Cannot select channel layout` 로 죽습니다.
+- **같은 효과음을 여러 컷에서 써도 안전** — 효과음 파일은 입력으로 한 번만 열고, 반복 사용은 `asplit` 으로 나눕니다. 입력 스트림을 여러 체인에서 직접 중복 소비하지 않습니다.
 - **CPU만으로 30fps 1080×1920** — 배경(줌 여유 1.25배)을 컷마다 한 번만 만들고, 프레임에서는 크롭+리사이즈만 합니다. 8코어 없이도 30초 영상이 1분 안팎에 나옵니다.
 - **네트워크가 죽어도 렌더는 계속** — edge-tts가 실패하면 해당 문장을 추정 길이의 무음으로 대체하고 `notes`에 남깁니다. 파이프라인이 멈추지 않습니다.
 
@@ -404,6 +405,7 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 | 디스코드 봇이 명령에 반응 없음 | Developer Portal → Bot → **Message Content Intent** 활성화 후 재시작. 채널 권한(`Send Messages`, `Attach Files`)도 확인 |
 | 봇 로그 `LoginFailure` | `DISCORD_BOT_TOKEN` 오타/만료 → Developer Portal 에서 **Reset Token** 후 `.env` 갱신 |
 | 봇이 영상 대신 "용량 초과" 안내 | 10MB 넘고 자동 재압축도 실패. `VIDEO_CRF=26~28` 또는 `RANKS=3~4`로 원본을 가볍게 |
+| `오디오 믹스 실패: ... Cannot select channel layout ...` | ffmpeg 7.1+ 부터 채널 레이아웃 자동 추정이 꺼져 생기던 문제입니다. 지금은 모든 오디오 링크를 `aformat=...channel_layouts=stereo` 로 고정하고 출력에도 `-ac 2` 를 줍니다(2026-11 수정). 예전 사본이면 `git pull` 후 재시도 |
 | Docker 볼륨 권한 오류 | 호스트 폴더 소유자를 컨테이너 사용자에 맞추거나 `chmod -R 777 memes sfx bgm output cache`(개인 서버 한정) |
 
 ---

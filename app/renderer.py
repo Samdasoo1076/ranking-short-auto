@@ -576,7 +576,7 @@ class VideoRenderer:
             "-i", str(audio_path),
             "-c:v", "libx264", "-preset", settings.preset, "-crf", str(settings.crf),
             "-pix_fmt", "yuv420p", "-profile:v", "high",
-            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", "-shortest",
             "-threads", str(settings.threads),
             str(out_path),
@@ -617,57 +617,83 @@ class VideoRenderer:
     # ------------------------------------------------------------------ #
     # 오디오
     # ------------------------------------------------------------------ #
-    def _build_audio(self, timeline: Timeline, out_path: Path) -> Path:
+    # 모든 오디오 링크는 스테레오/fltp 로 명시한다. ffmpeg 7.1+ 는 채널 레이아웃
+    # 자동 추정을 기본으로 끄기 때문에(ffmpeg 9.0 의 aac `format_out` 처럼) 레이아웃이
+    # 비어 있는 링크는 "Cannot select channel layout ..." 으로 협상에 실패한다.
+    # 소스 체인과 최종 출력 체인 양쪽에 같은 변환을 넣고, 출력 인자에도 `-ac 2` 를 준다.
+    AUDIO_FORMAT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"
+
+    def _audio_command(self, timeline: Timeline, out_path: Path) -> list[str]:
+        """믹스용 ffmpeg 명령을 만든다(실행은 `_build_audio`)."""
         settings = self.settings
         inputs: list[str] = []
         filters: list[str] = []
         mix_labels: list[str] = []
         index = 0
+        seq = 0
+
+        def label(prefix: str) -> str:
+            """필터그래프 안에서 겹치지 않는 출력 라벨."""
+            nonlocal seq
+            seq += 1
+            return f"{prefix}{seq}"
 
         for segment in timeline.segments:
             if not segment.audio_path:
                 continue
             inputs += ["-i", segment.audio_path]
             delay_ms = int(round((segment.start + settings.voice_lead) * 1000))
+            tag = label("v")
             filters.append(
-                f"[{index}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                f"volume=1.0,adelay={delay_ms}|{delay_ms}[v{index}]"
+                f"[{index}:a]{self.AUDIO_FORMAT},volume=1.0,"
+                f"adelay={delay_ms}:all=1[{tag}]"
             )
-            mix_labels.append(f"[v{index}]")
+            mix_labels.append(f"[{tag}]")
             index += 1
 
-        # 효과음 (파일별로 한 번만 입력에 추가)
-        sfx_cache: dict[str, int] = {}
+        # 효과음: 파일마다 입력은 한 번만 추가하고, 여러 컷이 같은 파일을 쓸 때는
+        # `asplit` 으로 나눠 각자 지연/볼륨을 준다(한 입력 스트림을 여러 체인에서
+        # 중복 소비하면 버전에 따라 필터그래프가 깨진다).
+        sfx_uses: dict[str, list[Segment]] = {}
         for segment in timeline.segments:
             if not segment.sfx:
                 continue
             path = Path(settings.sfx_dir) / segment.sfx
             if not path.exists():
                 continue
-            key = str(path)
-            if key not in sfx_cache:
-                inputs += ["-i", key]
-                sfx_cache[key] = index
-                index += 1
-            stream = sfx_cache[key]
-            delay_ms = int(round((segment.start + 0.02) * 1000))
-            label = f"s{len(mix_labels)}"
-            filters.append(
-                f"[{stream}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                f"volume={settings.sfx_volume:.2f},adelay={delay_ms}|{delay_ms}[{label}]"
-            )
-            mix_labels.append(f"[{label}]")
+            sfx_uses.setdefault(str(path), []).append(segment)
+
+        for path_str, uses in sfx_uses.items():
+            inputs += ["-i", path_str]
+            stream = index
+            index += 1
+            if len(uses) == 1:
+                sources = [f"[{stream}:a]"]
+            else:
+                split_tags = [label("x") for _ in uses]
+                filters.append(
+                    f"[{stream}:a]asplit={len(uses)}" + "".join(f"[{tag}]" for tag in split_tags)
+                )
+                sources = [f"[{tag}]" for tag in split_tags]
+            for source, segment in zip(sources, uses):
+                delay_ms = int(round((segment.start + 0.02) * 1000))
+                tag = label("s")
+                filters.append(
+                    f"{source}{self.AUDIO_FORMAT},volume={settings.sfx_volume:.2f},"
+                    f"adelay={delay_ms}:all=1[{tag}]"
+                )
+                mix_labels.append(f"[{tag}]")
 
         # BGM
-        bgm = self._find_bgm()
         total = max(1.0, timeline.total_duration)
+        bgm = self._find_bgm()
         if bgm is not None:
             inputs += ["-stream_loop", "-1", "-i", str(bgm)]
             stream = index
             index += 1
             fade_start = max(0.5, total - 1.4)
             filters.append(
-                f"[{stream}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"[{stream}:a]{self.AUDIO_FORMAT},"
                 f"volume={settings.bgm_volume:.3f},afade=t=in:st=0:d=0.9,"
                 f"afade=t=out:st={fade_start:.2f}:d=1.4[bgm]"
             )
@@ -680,14 +706,19 @@ class VideoRenderer:
             "".join(mix_labels)
             + f"amix=inputs={len(mix_labels)}:normalize=0:dropout_transition=0,"
             + "alimiter=limit=0.95:level=0,"
-            + "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]"
+            + "loudnorm=I=-14:TP=-1.5:LRA=11,"
+            + self.AUDIO_FORMAT + "[aout]"
         )
 
         command = [ffmpeg_bin(), "-y", "-loglevel", "error", "-hide_banner"]
         command += inputs
         command += ["-filter_complex", ";".join(filters), "-map", "[aout]",
-                    "-t", f"{total:.3f}", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-                    str(out_path)]
+                    "-t", f"{total:.3f}", "-c:a", "aac", "-b:a", "160k",
+                    "-ar", "48000", "-ac", "2", str(out_path)]
+        return command
+
+    def _build_audio(self, timeline: Timeline, out_path: Path) -> Path:
+        command = self._audio_command(timeline, out_path)
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode != 0 or not out_path.exists():
             raise RenderError(f"오디오 믹스 실패: {result.stderr[-800:]}")
