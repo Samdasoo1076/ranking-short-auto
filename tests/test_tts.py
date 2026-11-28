@@ -5,7 +5,6 @@ import wave
 import pytest
 
 from app import tts
-from app.config import load_settings
 
 
 def test_estimate_duration_scales_with_length():

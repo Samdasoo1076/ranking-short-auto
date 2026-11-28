@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import math
-import shutil
 import subprocess
 import tempfile
 import time
@@ -23,7 +22,7 @@ from typing import Callable, Optional
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from . import tts
-from .catalog import AUDIO_EXTS, IMAGE_EXTS, Catalog
+from .catalog import AUDIO_EXTS, Catalog
 from .config import Settings, ffmpeg_bin, ffprobe_bin
 from .fonts import load_font, text_width, wrap_text
 from .planner import Segment, Timeline

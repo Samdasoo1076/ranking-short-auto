@@ -11,7 +11,6 @@ from PIL import Image
 
 from app.config import ffmpeg_available
 from app.renderer import VideoRenderer, extract_frame, probe_media, render
-from app.tts import wav_duration
 
 pytestmark = pytest.mark.skipif(not ffmpeg_available(), reason="ffmpeg 없음")
 

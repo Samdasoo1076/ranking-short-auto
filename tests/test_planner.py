@@ -3,8 +3,7 @@ import json
 
 import pytest
 
-from app.catalog import Catalog
-from app.config import EFFECTS, load_settings
+from app.config import EFFECTS
 from app.planner import (
     MAX_CAPTION,
     PlanError,

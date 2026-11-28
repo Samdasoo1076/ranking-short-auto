@@ -1,9 +1,7 @@
 """FastAPI 서버 테스트 (TestClient, 렌더는 하지 않음)."""
-from pathlib import Path
 
 import pytest
 
-from app.catalog import Catalog
 from app.config import load_settings
 from app.server import create_app
 
