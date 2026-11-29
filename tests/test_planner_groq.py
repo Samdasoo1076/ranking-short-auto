@@ -11,6 +11,7 @@ from app.planner import (
     _chat,
     build_prompt,
     candidate_models,
+    model_extra_payload,
     output_token_budget,
     plan_with_llm,
 )
@@ -199,3 +200,116 @@ def test_build_timeline_reports_rate_limit_and_falls_back_to_demo(monkeypatch, g
 
     assert timeline.source == "demo"
     assert any("429" in note for note in timeline.notes)
+
+
+# --------------------------------------------------------------------------- #
+# gpt-oss reasoning_effort=low (추론 토큰이 max_tokens 를 다 먹는 문제)
+# --------------------------------------------------------------------------- #
+GOOD_BODY = {"choices": [{"message": {"content": json.dumps(_raw_plan(), ensure_ascii=False)}}]}
+EMPTY_BODY = {"choices": [{"message": {"content": ""}, "finish_reason": "length"}]}
+JSON_FORMAT_400_BODY = '{"error":{"message":"failed to validate json","code":"json_validate_failed"}}'
+
+
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "openai/gpt-oss-120b"])
+def test_gpt_oss_payload_includes_reasoning_effort_low(monkeypatch, groq_settings, catalog, model):
+    client = _install_client(monkeypatch, [_FakeResponse(200, GOOD_BODY)])
+
+    content = _chat(groq_settings.copy(model=model), build_prompt("키보드", "", catalog, 5), max_tokens=1300)
+
+    assert json.loads(content)["title"] == "테스트 랭킹"
+    assert client.calls[0]["model"] == model
+    assert client.calls[0]["reasoning_effort"] == "low"
+
+
+def test_qwen_payload_has_no_reasoning_effort(monkeypatch, groq_settings, catalog):
+    client = _install_client(monkeypatch, [_FakeResponse(200, GOOD_BODY)])
+
+    _chat(groq_settings, build_prompt("키보드", "", catalog, 5), max_tokens=1300)
+
+    assert "reasoning_effort" not in client.calls[0]
+
+
+def test_reasoning_effort_only_for_groq_gpt_oss(settings):
+    assert model_extra_payload(settings.copy(provider="groq"), "openai/gpt-oss-20b") == {"reasoning_effort": "low"}
+    assert model_extra_payload(settings.copy(provider="groq"), "qwen/qwen3.8-27b") == {}
+    assert model_extra_payload(settings.copy(provider="openrouter"), "openai/gpt-oss-20b") == {}
+    assert model_extra_payload(settings.copy(provider="gemini"), "openai/gpt-oss-20b") == {}
+
+
+def test_gpt_oss_keeps_reasoning_effort_when_json_format_is_rejected(monkeypatch, groq_settings, catalog):
+    """400 json_validate_failed → response_format 뺀 재시도에도 reasoning_effort 가 남아야 한다."""
+    client = _install_client(
+        monkeypatch,
+        [_FakeResponse(400, text=JSON_FORMAT_400_BODY), _FakeResponse(200, GOOD_BODY)],
+    )
+
+    content = _chat(
+        groq_settings.copy(model="openai/gpt-oss-20b"),
+        build_prompt("키보드", "", catalog, 5),
+        max_tokens=1300,
+    )
+
+    assert json.loads(content)["title"] == "테스트 랭킹"
+    assert len(client.calls) == 2
+    assert "response_format" in client.calls[0]
+    assert "response_format" not in client.calls[1]
+    assert [call["reasoning_effort"] for call in client.calls] == ["low", "low"]
+
+
+# --------------------------------------------------------------------------- #
+# 빈 응답 → 다음 모델 폴백 (같은 모델 재시도 금지)
+# --------------------------------------------------------------------------- #
+def test_chat_empty_response_falls_back_to_next_model(monkeypatch, groq_settings, catalog):
+    client = _install_client(monkeypatch, [_FakeResponse(200, EMPTY_BODY), _FakeResponse(200, GOOD_BODY)])
+
+    content = _chat(groq_settings, build_prompt("키보드", "", catalog, 5), max_tokens=1300)
+
+    assert json.loads(content)["title"] == "테스트 랭킹"
+    assert [call["model"] for call in client.calls] == ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+    # 빈 응답이면 response_format 만 뺀 같은 모델 재시도 대신 바로 다음 모델로 간다.
+    assert len(client.calls) == 2
+
+
+def test_chat_whitespace_only_response_is_empty(monkeypatch, groq_settings, catalog):
+    blank = {"choices": [{"message": {"content": "   \n"}}]}
+    client = _install_client(monkeypatch, [_FakeResponse(200, blank), _FakeResponse(200, GOOD_BODY)])
+
+    content = _chat(groq_settings, build_prompt("키보드", "", catalog, 5), max_tokens=1300)
+
+    assert json.loads(content)["title"] == "테스트 랭킹"
+    assert len(client.calls) == 2
+
+
+def test_chat_all_empty_responses_raise_empty_plan_error(monkeypatch, groq_settings, catalog):
+    responses = [_FakeResponse(200, EMPTY_BODY) for _ in GROQ_FALLBACK_MODELS]
+    client = _install_client(monkeypatch, responses)
+
+    with pytest.raises(PlanError) as excinfo:
+        _chat(groq_settings, build_prompt("키보드", "", catalog, 5), max_tokens=1300)
+
+    assert not isinstance(excinfo.value, RateLimitError)
+    assert "빈 응답" in str(excinfo.value)
+    # 모델 수만큼만 호출하고, 빈 응답 뒤 같은 모델을 재시도하지 않는다.
+    assert [call["model"] for call in client.calls] == list(GROQ_FALLBACK_MODELS)
+
+
+def test_plan_with_llm_uses_next_model_after_empty_response(monkeypatch, groq_settings, catalog):
+    ok = {"choices": [{"message": {"content": json.dumps(_raw_plan(3), ensure_ascii=False)}}]}
+    client = _install_client(monkeypatch, [_FakeResponse(200, EMPTY_BODY), _FakeResponse(200, ok)])
+
+    timeline = plan_with_llm("키보드", "", catalog, groq_settings, 3)
+
+    assert timeline.source == "llm:groq"
+    assert len(timeline.items) == 3
+    assert [call["model"] for call in client.calls] == ["qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+
+
+def test_build_timeline_falls_back_to_demo_when_all_models_empty(monkeypatch, groq_settings, catalog):
+    settings = groq_settings.copy(llm_max_retries=0)
+    responses = [_FakeResponse(200, EMPTY_BODY) for _ in GROQ_FALLBACK_MODELS]
+    _install_client(monkeypatch, responses)
+
+    timeline = planner.build_timeline("키보드", "반말", settings, catalog)
+
+    assert timeline.source == "demo"
+    assert any("빈 응답" in note for note in timeline.notes)

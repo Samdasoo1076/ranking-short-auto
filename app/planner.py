@@ -416,6 +416,19 @@ def build_prompt(topic: str, guidelines: str, catalog: Catalog, ranks: int) -> l
     ]
 
 
+def model_extra_payload(settings: Settings, model: str) -> dict:
+    """모델별로 꼭 붙여야 하는 요청 필드.
+
+    Groq 의 `openai/gpt-oss-*` 는 `reasoning` 필드에 토큰을 먼저 쓴다. 지정 없이
+    두면 max_tokens(1,300)를 추론에 전부 써 버려 `finish_reason: "length"`,
+    `content: ""`(빈 응답)가 돌아온다. `reasoning_effort: "low"` 를 넣으면 추론이
+    몇 글자로 줄고 JSON 본문이 정상적으로 채워진다.
+    """
+    if settings.provider == "groq" and str(model or "").strip().startswith("openai/gpt-oss"):
+        return {"reasoning_effort": "low"}
+    return {}
+
+
 def _chat(settings: Settings, messages: list[dict], max_tokens: Optional[int] = None) -> str:
     if not settings.api_key:
         raise PlanError("API 키가 없습니다")
@@ -439,6 +452,7 @@ def _chat(settings: Settings, messages: list[dict], max_tokens: Optional[int] = 
                 "messages": messages,
                 "temperature": settings.llm_temperature,
                 "max_tokens": budget,
+                **model_extra_payload(settings, model),
             }
             attempts = [{**base_payload, "response_format": {"type": "json_object"}}, base_payload]
             for payload in attempts:
@@ -463,10 +477,16 @@ def _chat(settings: Settings, messages: list[dict], max_tokens: Optional[int] = 
                     )
                 try:
                     data = response.json()
-                    return data["choices"][0]["message"]["content"]
+                    content = data["choices"][0]["message"]["content"]
                 except (KeyError, IndexError, ValueError, json.JSONDecodeError) as exc:
                     last_error = PlanError(f"응답 형식 오류: {exc}")
                     continue
+                if not (content or "").strip():
+                    # 추론 토큰이 예산을 다 먹은 경우 등 — 같은 모델을 같은 조건으로
+                    # 다시 부르면 또 빈 응답이 온다. 다음 후보 모델로 넘긴다.
+                    last_error = PlanError("빈 응답")
+                    break
+                return content
     if settings.provider == "groq" and limited and len(limited) == len(models):
         raise RateLimitError(
             "LLM 오류 429: 후보 모델이 모두 분당 토큰 한도에 걸렸습니다 ("
