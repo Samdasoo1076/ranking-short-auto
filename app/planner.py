@@ -26,6 +26,19 @@ SYSTEM_PROMPT = (
     "항상 JSON 객체 하나만 출력한다. 설명, 마크다운, 코드펜스, 주석을 붙이지 않는다."
 )
 
+# Groq 무료 티어는 모델마다 분당 토큰(TPM 8,000)을 따로 잡는다.
+# 한 모델이 429 를 내도 같은 키로 다른 모델을 부르면 대개 통과하므로 순서대로 시도한다.
+GROQ_FALLBACK_MODELS = (
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+    "openai/gpt-oss-120b",
+)
+
+# 429(TPM)는 입력+예약된 출력 토큰을 함께 센다. 출력 예약을 줄여 요청 몫을 낮춘다.
+BASE_OUTPUT_TOKENS = 450
+TOKENS_PER_RANK = 170
+MAX_OUTPUT_TOKENS = 1800
+
 
 # --------------------------------------------------------------------------- #
 # 데이터 모델
@@ -94,6 +107,32 @@ class Timeline:
 
 class PlanError(RuntimeError):
     """대본 JSON 이 스키마를 만족하지 못할 때."""
+
+
+class RateLimitError(PlanError):
+    """후보 모델이 모두 분당 토큰 한도(429)에 걸렸을 때."""
+
+
+def output_token_budget(ranks: int) -> int:
+    """한 번의 요청이 예약하는 출력 토큰 (5순위면 1,300)."""
+    try:
+        count = max(1, int(ranks or 5))
+    except (TypeError, ValueError):
+        count = 5
+    return min(MAX_OUTPUT_TOKENS, BASE_OUTPUT_TOKENS + count * TOKENS_PER_RANK)
+
+
+def candidate_models(settings: Settings) -> list[str]:
+    """429 시 순서대로 시도할 모델 목록. 설정된 모델이 맨 앞, 중복은 제거."""
+    models = [settings.model]
+    if settings.provider == "groq":
+        models.extend(GROQ_FALLBACK_MODELS)
+    unique: list[str] = []
+    for model in models:
+        name = str(model or "").strip()
+        if name and name not in unique:
+            unique.append(name)
+    return unique
 
 
 # --------------------------------------------------------------------------- #
@@ -314,60 +353,62 @@ def build_prompt(topic: str, guidelines: str, catalog: Catalog, ranks: int) -> l
     guidelines = (guidelines or "").strip()
     if not guidelines:
         guidelines = "특별한 지침 없음. 한국어 쇼츠에서 흔히 쓰는 빠른 템포와 짧은 자막을 기본으로."
+    effects = "zoom_in|zoom_out|punch|shake|pan_left|pan_right|static"
     schema = {
-        "title": "영상 제목 (20자 내외)",
-        "description": "유튜브 설명 1~2문장 + 해시태그",
+        "title": "제목(20자)",
+        "description": "설명 1~2문장 + 해시태그",
         "hashtags": ["shorts", "랭킹"],
         "hook": {
-            "narration": "인트로 나레이션 1~2문장",
-            "caption": "인트로 자막 (8~18자)",
-            "name": "인트로 짧은 제목",
-            "meme": "아래 밈 목록의 파일명 또는 null",
-            "sfx": "아래 효과음 목록의 파일명 또는 null",
-            "effect": "zoom_in | zoom_out | punch | shake | pan_left | pan_right | static",
+            "narration": "인트로 1~2문장",
+            "caption": "인트로 자막(8~18자)",
+            "name": "인트로 제목",
+            "meme": "밈 파일명 또는 null",
+            "sfx": "효과음 파일명 또는 null",
+            "effect": effects,
         },
         "items": [
             {
                 "rank": ranks,
-                "name": "항목 짧은 제목 (8~14자)",
-                "narration": "나레이션 1~2문장 (25~55자)",
-                "caption": "자막 (8~18자, 마침표 없이)",
+                "name": "항목 제목(8~14자)",
+                "narration": "나레이션 1~2문장(25~55자)",
+                "caption": "자막(8~18자, 마침표 없이)",
                 "meme": "밈 파일명 또는 null",
                 "sfx": "효과음 파일명 또는 null",
-                "effect": "zoom_in | zoom_out | punch | shake | pan_left | pan_right | static",
+                "effect": effects,
                 "keywords": ["핵심", "단어"],
             }
         ],
         "outro": {
             "narration": "마무리 1문장",
-            "caption": "마무리 자막 (8~18자)",
+            "caption": "마무리 자막(8~18자)",
             "meme": "밈 파일명 또는 null",
             "sfx": "효과음 파일명 또는 null",
             "effect": "zoom_out",
         },
     }
+    # Groq 무료 티어 TPM 8,000 을 넘지 않도록 스키마는 공백 없는 JSON 으로 넣는다.
+    schema_json = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
     user = f"""주제: {topic}
 
-편집 지침 (반드시 지킬 것):
+편집 지침(반드시 지킬 것):
 {guidelines}
 
-밈 목록 (meme 값은 반드시 이 목록의 파일명 중에서만 고른다):
+밈 후보(meme 은 이 파일명 중에서만):
 {catalog.prompt_block("memes")}
 
-효과음 목록 (sfx 값은 반드시 이 목록의 파일명 중에서만 고른다):
+효과음 후보(sfx 는 이 파일명 중에서만):
 {catalog.prompt_block("sfx")}
 
-작성 규칙:
-1. items 는 정확히 {ranks}개, rank 는 {ranks}부터 1까지 내림차순. 마지막(1위)이 가장 임팩트 있어야 한다.
-2. 전체 영상 길이는 25~40초. 인트로는 3초 안에 시선을 잡는 한 문장.
-3. caption 은 실제로 화면에 크게 뜨는 자막이다. 8~18자, 구어체, 마침표·따옴표 없이.
-4. narration 은 TTS 가 읽는다. 숫자·영문은 읽기 자연스럽게 쓰고, 괄호 지문이나 이모지는 넣지 않는다.
-5. 같은 밈/효과음을 연속으로 쓰지 말고 골고루 섞는다. 밈이 정말 안 맞으면 null.
-6. 편집 지침의 말투(존댓말/반말/음슴체 등)를 나레이션과 자막에 그대로 반영한다.
-7. rank 금지: items 를 5,4,3,2,1 순서로 나열한다(내림차순).
+규칙:
+1. items 정확히 {ranks}개, rank {ranks}→1 내림차순. 1위가 가장 임팩트.
+2. 전체 25~40초. 인트로는 3초 안에 시선을 잡는 한 문장.
+3. caption 은 화면에 크게 뜨는 자막. 8~18자 구어체, 마침표·따옴표 없이.
+4. narration 은 TTS 가 읽는다. 숫자·영문은 읽기 자연스럽게, 괄호 지문·이모지 금지.
+5. 같은 밈/효과음을 연속으로 쓰지 않는다. 안 맞으면 null.
+6. 편집 지침의 말투(존댓말/반말/음슴체)를 narration 과 caption 에 그대로 반영.
 
-아래 형식의 JSON 객체 하나만 출력:
-{json.dumps(schema, ensure_ascii=False, indent=2)}
+설명 없이 아래 형식의 JSON 객체 하나만 출력:
+{schema_json}
 """
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -375,7 +416,7 @@ def build_prompt(topic: str, guidelines: str, catalog: Catalog, ranks: int) -> l
     ]
 
 
-def _chat(settings: Settings, messages: list[dict]) -> str:
+def _chat(settings: Settings, messages: list[dict], max_tokens: Optional[int] = None) -> str:
     if not settings.api_key:
         raise PlanError("API 키가 없습니다")
     url = settings.base_url.rstrip("/") + "/chat/completions"
@@ -387,45 +428,66 @@ def _chat(settings: Settings, messages: list[dict]) -> str:
         headers["HTTP-Referer"] = "https://github.com/ranking-shorts-auto"
         headers["X-Title"] = "ranking-shorts-auto"
 
-    base_payload = {
-        "model": settings.model,
-        "messages": messages,
-        "temperature": settings.llm_temperature,
-        "max_tokens": 2400,
-    }
-    attempts = [{**base_payload, "response_format": {"type": "json_object"}}, base_payload]
+    budget = max(300, int(max_tokens or output_token_budget(5)))
+    models = candidate_models(settings)
+    limited: list[str] = []
     last_error: Optional[Exception] = None
     with httpx.Client(timeout=settings.llm_timeout) as client:
-        for payload in attempts:
-            try:
-                response = client.post(url, headers=headers, json=payload)
-            except httpx.HTTPError as exc:
-                last_error = PlanError(f"LLM 연결 실패: {exc}")
-                continue
-            if response.status_code == 400 and "response_format" in payload:
-                last_error = PlanError(response.text[:200])
-                continue
-            if response.status_code >= 400:
-                raise PlanError(
-                    f"LLM 오류 {response.status_code}: {response.text[:300]}"
-                )
-            try:
-                data = response.json()
-                return data["choices"][0]["message"]["content"]
-            except (KeyError, IndexError, ValueError, json.JSONDecodeError) as exc:
-                last_error = PlanError(f"응답 형식 오류: {exc}")
-                continue
+        for model in models:
+            base_payload = {
+                "model": model,
+                "messages": messages,
+                "temperature": settings.llm_temperature,
+                "max_tokens": budget,
+            }
+            attempts = [{**base_payload, "response_format": {"type": "json_object"}}, base_payload]
+            for payload in attempts:
+                try:
+                    response = client.post(url, headers=headers, json=payload)
+                except httpx.HTTPError as exc:
+                    last_error = PlanError(f"LLM 연결 실패: {exc}")
+                    continue
+                if response.status_code == 429:
+                    # 이 모델의 분당 토큰 한도 → 같은 요청을 다른 모델로 넘긴다.
+                    limited.append(model)
+                    last_error = PlanError(
+                        f"LLM 오류 429 ({model}, 분당 토큰 한도): {response.text[:200]}"
+                    )
+                    break
+                if response.status_code == 400 and "response_format" in payload:
+                    last_error = PlanError(response.text[:200])
+                    continue
+                if response.status_code >= 400:
+                    raise PlanError(
+                        f"LLM 오류 {response.status_code}: {response.text[:300]}"
+                    )
+                try:
+                    data = response.json()
+                    return data["choices"][0]["message"]["content"]
+                except (KeyError, IndexError, ValueError, json.JSONDecodeError) as exc:
+                    last_error = PlanError(f"응답 형식 오류: {exc}")
+                    continue
+    if settings.provider == "groq" and limited and len(limited) == len(models):
+        raise RateLimitError(
+            "LLM 오류 429: 후보 모델이 모두 분당 토큰 한도에 걸렸습니다 ("
+            + ", ".join(limited)
+            + "). 잠시 뒤 다시 시도해 주세요."
+        )
     raise last_error or PlanError("LLM 호출 실패")
 
 
 def plan_with_llm(topic: str, guidelines: str, catalog: Catalog, settings: Settings, ranks: int) -> Timeline:
     messages = build_prompt(topic, guidelines, catalog, ranks)
+    budget = output_token_budget(ranks)
     last_error: Optional[Exception] = None
     for attempt in range(max(0, settings.llm_max_retries) + 1):
         try:
-            content = _chat(settings, messages)
+            content = _chat(settings, messages, max_tokens=budget)
             raw = extract_json(content)
             return normalize_plan(raw, topic, guidelines, catalog, ranks, source=f"llm:{settings.provider}")
+        except RateLimitError as exc:
+            # 같은 프롬프트를 곧바로 다시 보내면 한도만 더 잡아먹는다 → 바로 데모 폴백으로 알린다.
+            raise PlanError(f"LLM 대본 생성 실패: {exc}") from exc
         except PlanError as exc:
             last_error = exc
             # 두 번째 시도부터는 오류를 알려주고 다시 요청

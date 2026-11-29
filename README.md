@@ -166,6 +166,7 @@ GROQ_API_KEY=gsk_...
 ```
 
 - 프로바이더를 비우면 **키가 설정된 것 자동 선택**, 아무 키도 없으면 데모 모드.
+- Groq 무료 티어는 분당 토큰(TPM) **8,000** 이라 프롬프트가 길면 `429 Request too large` 가 납니다. 그래서 스키마를 공백 없는 JSON 으로 압축해 넣고, 출력 토큰 예약을 순위 수에 맞춰 줄이며(`450 + 순위×170`, 최대 1,800), 429 가 나면 같은 키의 예비 모델(`qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `openai/gpt-oss-120b`)로 자동 재시도합니다.
 - 웹 화면에서 키를 넣으면 메모리에서만 쓰고 **디스크에 저장하지 않습니다**.
 - LLM이 스키마를 어기면 자동 재요청(최대 2회) → 그래도 실패하면 데모 대본으로 대체하고 타임라인 `notes`에 이유를 남깁니다.
 
@@ -398,7 +399,7 @@ python scripts/smoke_server.py                     # 실제 uvicorn 기동 후 H
 | `ffmpeg 를 찾을 수 없습니다` | `apt-get install -y ffmpeg` 또는 `FFMPEG_BIN=/path/ffmpeg`, 개발 환경이면 `pip install imageio-ffmpeg` |
 | 한글이 □□□로 나옴 | `apt-get install -y fonts-noto-cjk` 또는 `.env`에 `FONT_PATH=/경로/NotoSansCJK-Bold.ttc` |
 | `edge-tts 실패` / 무음 영상 | 서버에서 Microsoft 음성 서비스 접속이 막힌 경우입니다. 프록시 허용, 또는 `TTS_ENGINE=edge` 유지한 채 재시도. 급하면 `--silent-tts`로 구조만 확인 |
-| LLM `429` / `rate limit` | 무료 한도 초과. 잠시 후 재시도하거나 다른 프로바이더 키로 전환 |
+| LLM `429` / `rate limit` | 무료 한도 초과. Groq 은 예비 모델로 자동 재시도하고, 모든 모델이 막히면 데모 대본으로 대체합니다(1분 뒤 다시 시도). 다른 프로바이더 키로 바꿔도 됩니다 |
 | 렌더가 너무 느림 | `VIDEO_THREADS=1`, `VIDEO_PRESET=veryfast`, `VIDEO_FPS=24`, `RANKS=5` 유지. 테스트는 `--width 360 --height 640` |
 | 메모리 부족(OOM) | `docker-compose.yml`의 `mem_limit` 확인, 동시 렌더는 1개로 제한되어 있습니다(내부 세마포어) |
 | 밈이 안 나옴 | `catalog.json`의 `tags`/`desc` 확인 → 웹 **[카탈로그 새로고침]** → 대본 미리보기에서 `밈` 값 확인 |
